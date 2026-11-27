@@ -1,6 +1,35 @@
 """PII detection and redaction for pharmacist notes. You write this file."""
 from __future__ import annotations
 
+from datetime import date
+import re
+
+
+_DIGITS = str.maketrans(
+    "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789"
+)
+_NATIONAL = re.compile(r"(?<![0-9])[23][0-9]{13}(?![0-9])")
+
+
+def _separated(digits: str) -> str:
+    return r"[ -]?".join(map(re.escape, digits))
+
+
+_LOCAL = r"0[ -]?1[ -]?[0125]" + (r"[ -]?[0-9]") * 8
+_PREFIX = r"(?:\+[ -]?2|0[ -]?0[ -]?2|2)[ -]?"
+_PHONE = re.compile(r"(?<![0-9+])(?:" + _PREFIX + r")?" + _LOCAL + r"(?![0-9])")
+
+
+def _valid_national(value: str) -> bool:
+    year = (1900 if value[0] == "2" else 2000) + int(value[1:3])
+    try:
+        date(year, int(value[3:5]), int(value[5:7]))
+    except ValueError:
+        return False
+    province = int(value[7:9])
+    return (1 <= province <= 4 or 11 <= province <= 19 or
+            21 <= province <= 29 or 31 <= province <= 35 or province == 88)
+
 
 def find_pii(text: str) -> list[dict]:
     """Find Egyptian national IDs and mobile phone numbers in `text`.
@@ -21,7 +50,16 @@ def find_pii(text: str) -> list[dict]:
 
     A national ID match wins over an overlapping phone match.
     """
-    raise NotImplementedError
+    normalized = text.translate(_DIGITS)
+    found = []
+    for match in _NATIONAL.finditer(normalized):
+        if _valid_national(match.group()):
+            found.append({"type": "NATIONAL_ID", "start": match.start(), "end": match.end()})
+    for match in _PHONE.finditer(normalized):
+        if not any(match.start() < item["end"] and match.end() > item["start"]
+                   for item in found):
+            found.append({"type": "PHONE", "start": match.start(), "end": match.end()})
+    return sorted(found, key=lambda item: item["start"])
 
 
 def redact(text: str) -> tuple[str, list[dict]]:
@@ -29,4 +67,11 @@ def redact(text: str) -> tuple[str, list[dict]]:
 
     Returns `(new_text, find_pii(text))`. Text without PII comes back unchanged.
     """
-    raise NotImplementedError
+    findings = find_pii(text)
+    parts = []
+    previous = 0
+    for item in findings:
+        parts.extend((text[previous:item["start"]], "[" + item["type"] + "]"))
+        previous = item["end"]
+    parts.append(text[previous:])
+    return "".join(parts), findings
