@@ -1,16 +1,13 @@
 # AI usage
 
-<!-- Replace every comment below with your own words. Short is fine. Your Track Mentor reads it. -->
-
 ## Tools I used, and for what
 
-<!-- e.g. "Claude for a first regex draft in guards.py; Copilot autocomplete in service.py" -->
+I used ChatGPT to help implement the PSI calculations, Egyptian PII detection and redaction, FastAPI service, and the drift report. I used `uv run pytest` to check the public tests and small targeted examples to check additional formats and boundaries.
 
 ## The PII cases my AI-written regex missed at first, and how I found them
 
-<!-- Which case (a digit script, a separator, a near-miss date, a boundary), and how you
-     caught it (a property test, a counter-example, re-reading the spec). -->
+The simple first idea of matching ASCII digit runs would miss Arabic-Indic and Persian digits, and a loose 14-digit pattern would accept impossible dates. Re-reading the spec made these gaps clear, so I translated all three digit scripts while preserving character offsets, checked dates with Python's calendar-aware `date` constructor, and added strict numeric boundaries. For phones I also accounted for spaces and dashes between individual digits and checked that the optional prefixes are part of the redacted match.
 
 ## One sentence on what my service does when the model is down, written for a pharmacist
 
-<!-- Plain language, no jargon: what the pharmacist sees and why they can still trust it. -->
+If the prediction model is unavailable or gives an unreliable answer, you will still receive a shortage-risk estimate from the pharmacy's established rules, clearly marked as a fallback.
